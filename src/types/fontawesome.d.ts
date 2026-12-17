@@ -35,6 +35,7 @@ declare module '@fortawesome/free-solid-svg-icons' {
 
   // Ícone para Monitores/Organizadores e Certificados
   export const faUserShield: any;
+  export const faUserTie: any;
   export const faFilePdf: any;
   export const faCertificate: any;
   export const faDownload: any;

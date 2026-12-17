@@ -36,6 +36,7 @@ export type Evento = {
   certificateText?: string;
   certificateTextMonitor?: string;
   certificateTextMinistrante?: string;
+  certificateTextOrganizador?: string;
   liberarCertificados?: boolean;
 };
 
@@ -64,6 +65,7 @@ export type Participante = {
   enviou_atividade_final?: boolean;
   isMonitor?: boolean;
   isMinistrante?: boolean;
+  isOrganizador?: boolean;
 };
 
 export interface ParticipanteData {
@@ -76,6 +78,7 @@ export interface ParticipanteData {
   dataInscricao: Date | null;
   isMonitor?: boolean;
   isMinistrante?: boolean;
+  isOrganizador?: boolean;
 }
 
 export type PresencaResponse = {

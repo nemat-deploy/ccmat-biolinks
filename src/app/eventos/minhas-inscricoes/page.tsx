@@ -6,8 +6,15 @@ import { collection, getDocs, doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { Evento } from "@/types";
 import { parseTimestamp } from "@/lib/utils";
-import { gerarPdfCertificado } from "@/lib/generateCertificate";
+import { gerarPdfCertificado, PapelCertificado } from "@/lib/generateCertificate";
 import "./page.css";
+
+const CERT_LABELS: Record<PapelCertificado, string> = {
+  participante: "Participação",
+  organizador: "Organizador(a)",
+  monitor: "Monitor",
+  ministrante: "Ministrante",
+};
 
 function validarCPF(cpf: string) {
   cpf = cpf.replace(/\D/g, "");
@@ -53,7 +60,10 @@ export default function MinhasInscricoesPage() {
       presencas: number;
       totalSessoes: number;
       percentual: number;
-      certificado: boolean;
+      isMonitor: boolean;
+      isMinistrante: boolean;
+      isOrganizador: boolean;
+      certificadosDisponiveis: PapelCertificado[];
       eventoDataRaw: any;
     }[];
   } | null>(null);
@@ -82,12 +92,26 @@ export default function MinhasInscricoesPage() {
           const eventoData = eventoDoc.data();
           const inscricaoData = inscricaoSnap.data();
           
-          const minPresenca = eventoData.minAttendancePercentForCertificate || 80;
+          const minPresenca = eventoData.minAttendancePercentForCertificate ?? 80;
           const totalSessoes = eventoData.totalSessoes || 1;
           const presencas = inscricaoData.attendances?.length || 0;
           const percentual = totalSessoes > 0 ? Math.round((presencas / totalSessoes) * 100) : 0;
           const requerAtividadeFinal = eventoData?.requer_atividade_final === true;
           const enviouAtividadeFinal = Boolean(inscricaoData.enviou_atividade_final);
+          const isMonitor = Boolean(inscricaoData.isMonitor);
+          const isMinistrante = Boolean(inscricaoData.isMinistrante);
+          const isOrganizador = Boolean(inscricaoData.isOrganizador);
+          const liberado = eventoData?.liberarCertificados === true;
+          const atingiuParticipacao =
+            percentual >= minPresenca && (!requerAtividadeFinal || enviouAtividadeFinal);
+
+          const certificadosDisponiveis: PapelCertificado[] = [];
+          if (liberado) {
+            if (atingiuParticipacao) certificadosDisponiveis.push("participante");
+            if (isOrganizador) certificadosDisponiveis.push("organizador");
+            if (isMonitor) certificadosDisponiveis.push("monitor");
+            if (isMinistrante) certificadosDisponiveis.push("ministrante");
+          }
 
           eventosComInscricao.push({
             id: eventoDoc.id,
@@ -99,9 +123,10 @@ export default function MinhasInscricoesPage() {
             presencas,
             totalSessoes,
             percentual,
-            isMonitor: Boolean(inscricaoData.isMonitor),
-            isMinistrante: Boolean(inscricaoData.isMinistrante),
-            certificado: (eventoData?.liberarCertificados === true) && (inscricaoData.isMonitor || inscricaoData.isMinistrante || (percentual >= minPresenca && (!requerAtividadeFinal || enviouAtividadeFinal))),
+            isMonitor,
+            isMinistrante,
+            isOrganizador,
+            certificadosDisponiveis,
             dataInscricao: inscricaoData.dataInscricao?.toDate?.() || null,
             eventoDataRaw: eventoData,
           });
@@ -132,9 +157,10 @@ export default function MinhasInscricoesPage() {
     }
   };
 
-  const handleDownloadCert = async (item: any) => {
+  const handleDownloadCert = async (item: any, papel: PapelCertificado) => {
     const rawCpf = cpf.replace(/\D/g, "");
-    setDownloadingId(item.id);
+    const downloadKey = `${item.id}:${papel}`;
+    setDownloadingId(downloadKey);
 
     try {
       const eventoCompleto: Evento = {
@@ -147,19 +173,19 @@ export default function MinhasInscricoesPage() {
         maxParticipants: item.eventoDataRaw.maxParticipants || 0,
         registrationsCount: item.eventoDataRaw.registrationsCount || 0,
         status: item.eventoDataRaw.status || "aberto",
-        minAttendancePercentForCertificate: item.eventoDataRaw.minAttendancePercentForCertificate || 80,
+        minAttendancePercentForCertificate: item.eventoDataRaw.minAttendancePercentForCertificate ?? 80,
         cargaHoraria: item.eventoDataRaw.cargaHoraria || 0,
         certificateBgUrl: item.eventoDataRaw.certificateBgUrl || "",
         certificateText: item.eventoDataRaw.certificateText || "",
         certificateTextMonitor: item.eventoDataRaw.certificateTextMonitor || "",
         certificateTextMinistrante: item.eventoDataRaw.certificateTextMinistrante || "",
+        certificateTextOrganizador: item.eventoDataRaw.certificateTextOrganizador || "",
       };
 
       await gerarPdfCertificado(eventoCompleto, {
         nome: item.nomeInscrito,
         cpf: formatarCpfExibicao(rawCpf),
-        isMonitor: item.isMonitor,
-        isMinistrante: item.isMinistrante,
+        papel,
       });
     } catch (err) {
       console.error("Erro ao gerar certificado PDF:", err);
@@ -213,20 +239,29 @@ export default function MinhasInscricoesPage() {
                 <div className="info-group">
                   <p>
                     <strong>Certificado: </strong>
-                    <span className={evento.certificado ? "success" : "warning"}>
-                      {evento.certificado ? "✅ Disponível" : "❌ Indisponível"}
+                    <span className={evento.certificadosDisponiveis.length > 0 ? "success" : "warning"}>
+                      {evento.certificadosDisponiveis.length > 0 ? "✅ Disponível" : "❌ Indisponível"}
                     </span>
                   </p>
 
-                  {evento.certificado && (
-                    <button
-                      className="download-cert-btn"
-                      onClick={() => handleDownloadCert(evento)}
-                      disabled={downloadingId === evento.id}
-                    >
-                      {downloadingId === evento.id ? "⏳ Gerando PDF..." : "📄 Baixar Certificado (PDF)"}
-                    </button>
-                  )}
+                  {evento.certificadosDisponiveis.map((papel) => {
+                    const downloadKey = `${evento.id}:${papel}`;
+                    const isDownloading = downloadingId === downloadKey;
+                    const label =
+                      evento.certificadosDisponiveis.length > 1 || papel !== "participante"
+                        ? `Certificado de ${CERT_LABELS[papel]}`
+                        : "Baixar Certificado";
+                    return (
+                      <button
+                        key={papel}
+                        className="download-cert-btn"
+                        onClick={() => handleDownloadCert(evento, papel)}
+                        disabled={downloadingId !== null}
+                      >
+                        {isDownloading ? "⏳ Gerando PDF..." : `📄 ${label}`}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ))}

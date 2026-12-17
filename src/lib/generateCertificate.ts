@@ -1,13 +1,18 @@
 import slugify from "slugify";
 import { Evento } from "@/types";
 
+export type PapelCertificado = "participante" | "monitor" | "ministrante" | "organizador";
+
 export interface ParticipanteInfo {
   nome: string;
   cpf: string;
   isMonitor?: boolean;
   isMinistrante?: boolean;
-  papel?: "participante" | "monitor" | "ministrante";
+  isOrganizador?: boolean;
+  papel?: PapelCertificado;
 }
+
+export const TEXTO_PADRAO_ORGANIZADOR = `<p style="text-align: justify;">Certificamos que <strong>{nome}</strong>, CPF {cpf}, participou do <strong>{evento}</strong>, na categoria de <strong>ORGANIZADOR(A)</strong>, que ocorreu na Universidade Federal do Delta do Parnaíba - UFDPar - Parnaíba/PI, durante o I Congresso GEEMat UFDPar: integração, pesquisas e práticas pedagógicas, no período de 19/03/2026 a 20/03/2026, perfazendo um total de {carga_horaria} horas.</p>`;
 
 /**
  * Formata um objeto Date em formato brasileiro DD/MM/AAAA
@@ -133,15 +138,24 @@ export async function gerarPdfCertificado(
   const textoPadraoParticipante = `<p style="text-align: justify;">Certificamos que <strong>{nome}</strong>, CPF {cpf}, participou do evento <strong>{evento}</strong>, no período de {data_inicio} a {data_fim}, perfazendo um total de {carga_horaria} horas.</p>`;
   const textoPadraoMonitor = `<p style="text-align: justify;">Certificamos que <strong>{nome}</strong>, CPF {cpf}, atuou como <strong>MONITOR(A)</strong> no evento <strong>{evento}</strong>, no período de {data_inicio} a {data_fim}, perfazendo um total de {carga_horaria} horas.</p>`;
   const textoPadraoMinistrante = `<p style="text-align: justify;">Certificamos que <strong>{nome}</strong>, CPF {cpf}, atuou como <strong>MINISTRANTE</strong> no evento <strong>{evento}</strong>, no período de {data_inicio} a {data_fim}, perfazendo um total de {carga_horaria} horas.</p>`;
-  
-  let templateBase = "";
-  if (participante.papel === "ministrante" || participante.isMinistrante) {
-    templateBase = evento.certificateTextMinistrante?.trim() || textoPadraoMinistrante;
-  } else if (participante.papel === "monitor" || participante.isMonitor) {
-    templateBase = evento.certificateTextMonitor?.trim() || textoPadraoMonitor;
-  } else {
-    templateBase = evento.certificateText?.trim() || textoPadraoParticipante;
-  }
+
+  const papelEfetivo: PapelCertificado =
+    participante.papel ??
+    (participante.isMinistrante
+      ? "ministrante"
+      : participante.isOrganizador
+        ? "organizador"
+        : participante.isMonitor
+          ? "monitor"
+          : "participante");
+
+  const templatesPorPapel: Record<PapelCertificado, string> = {
+    ministrante: evento.certificateTextMinistrante?.trim() || textoPadraoMinistrante,
+    organizador: evento.certificateTextOrganizador?.trim() || TEXTO_PADRAO_ORGANIZADOR,
+    monitor: evento.certificateTextMonitor?.trim() || textoPadraoMonitor,
+    participante: evento.certificateText?.trim() || textoPadraoParticipante,
+  };
+  const templateBase = templatesPorPapel[papelEfetivo];
 
   const htmlFinal = processarTextoCertificado(templateBase, evento, participante);
 
@@ -241,7 +255,8 @@ export async function gerarPdfCertificado(
 
     pdf.addImage(imgData, "PNG", 0, 0, 297, 210);
 
-    const nomeArquivo = `Certificado_${slugify(evento.name, { lower: true })}-${slugify(participante.nome, { lower: true })}.pdf`;
+    const sufixoPapel = papelEfetivo === "participante" ? "" : `_${papelEfetivo}`;
+    const nomeArquivo = `Certificado${sufixoPapel}_${slugify(evento.name, { lower: true })}-${slugify(participante.nome, { lower: true })}.pdf`;
     pdf.save(nomeArquivo);
   } finally {
     // Remove o container temporário da árvore do DOM

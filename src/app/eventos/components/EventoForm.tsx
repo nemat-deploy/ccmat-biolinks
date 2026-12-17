@@ -13,6 +13,7 @@ import "./EventoForm.css";
 import { format, parseISO } from 'date-fns';
 import { IMaskInput } from 'react-imask';
 import { formatDateToBrazilianDateTime } from '@/utils/dateUtils';
+import { TEXTO_PADRAO_ORGANIZADOR } from '@/lib/generateCertificate';
 
 // Importações para o Tiptap e suas extensões
 import { useEditor, EditorContent, Editor } from '@tiptap/react';
@@ -137,8 +138,9 @@ export default function EventoForm({
   const [certificateText, setCertificateText] = useState<string>("");
   const [certificateTextMonitor, setCertificateTextMonitor] = useState<string>("");
   const [certificateTextMinistrante, setCertificateTextMinistrante] = useState<string>("");
+  const [certificateTextOrganizador, setCertificateTextOrganizador] = useState<string>("");
   const [liberarCertificados, setLiberarCertificados] = useState<boolean>(false);
-  const [activeCertTab, setActiveCertTab] = useState<'participante' | 'monitor' | 'ministrante'>('participante');
+  const [activeCertTab, setActiveCertTab] = useState<'participante' | 'monitor' | 'ministrante' | 'organizador'>('participante');
 
   const editor = useEditor({
     extensions: [
@@ -208,6 +210,23 @@ export default function EventoForm({
     },
   });
 
+  const certEditorOrganizador = useEditor({
+    extensions: [
+      StarterKit.configure({
+        link: { openOnClick: false, autolink: true, HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' } },
+      }),
+      TextAlign.configure({ types: ['heading', 'paragraph'] }),
+      TextStyle,
+      Color.configure({ types: [TextStyle.name] }),
+    ],
+    content: certificateTextOrganizador,
+    immediatelyRender: false,
+    onUpdate: ({ editor }) => { setCertificateTextOrganizador(editor.getHTML()); },
+    editorProps: {
+      attributes: { class: 'tiptap-editor', placeholder: 'Digite o texto modelo do certificado para Organizadores...' },
+    },
+  });
+
   // Efeito para preencher o formulário
   useEffect(() => {
     const currentUserEmail = auth.currentUser?.email || "";
@@ -229,9 +248,11 @@ export default function EventoForm({
       setRequerAtividadeFinal(eventoData.requer_atividade_final ?? false);
       setCertificateBgUrl(eventoData.certificateBgUrl || "");
       setCargaHoraria(eventoData.cargaHoraria?.toString() || "");
+      const organizadorText = eventoData.certificateTextOrganizador || TEXTO_PADRAO_ORGANIZADOR;
       setCertificateText(eventoData.certificateText || "");
       setCertificateTextMonitor(eventoData.certificateTextMonitor || "");
       setCertificateTextMinistrante(eventoData.certificateTextMinistrante || "");
+      setCertificateTextOrganizador(organizadorText);
       setLiberarCertificados(eventoData.liberarCertificados === true);
       setStartDateInput(eventoData.startDate ? formatDateToBrazilianDateTime(eventoData.startDate) : '');
       setEndDateInput(eventoData.endDate ? formatDateToBrazilianDateTime(eventoData.endDate) : '');
@@ -248,6 +269,9 @@ export default function EventoForm({
       if (certEditorMinistrante && eventoData.certificateTextMinistrante !== certEditorMinistrante.getHTML()) {
         certEditorMinistrante.commands.setContent(eventoData.certificateTextMinistrante || "");
       }
+      if (certEditorOrganizador && organizadorText !== certEditorOrganizador.getHTML()) {
+        certEditorOrganizador.commands.setContent(organizadorText);
+      }
     } else {
       // No modo de criação, define o email do usuário como padrão.
       setName("");
@@ -258,6 +282,7 @@ export default function EventoForm({
       setCertificateText("");
       setCertificateTextMonitor("");
       setCertificateTextMinistrante("");
+      setCertificateTextOrganizador(TEXTO_PADRAO_ORGANIZADOR);
       setLiberarCertificados(false);
       setContactEmail(currentUserEmail);
       setContactPhone("");
@@ -277,8 +302,9 @@ export default function EventoForm({
       certEditorParticipante?.commands.clearContent();
       certEditorMonitor?.commands.clearContent();
       certEditorMinistrante?.commands.clearContent();
+      certEditorOrganizador?.commands.setContent(TEXTO_PADRAO_ORGANIZADOR);
     }
-  }, [isEditing, eventoData, editor, certEditorParticipante, certEditorMonitor, certEditorMinistrante]);
+  }, [isEditing, eventoData, editor, certEditorParticipante, certEditorMonitor, certEditorMinistrante, certEditorOrganizador]);
 
   // (O restante do código, como useEffects e handles, permanece igual)
   useEffect(() => {
@@ -345,6 +371,7 @@ const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
       certificateText: certificateText,
       certificateTextMonitor: certificateTextMonitor,
       certificateTextMinistrante: certificateTextMinistrante,
+      certificateTextOrganizador: certificateTextOrganizador,
       liberarCertificados: liberarCertificados,
     };
 
@@ -600,61 +627,33 @@ const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
           </div>
 
           {/* Abas de Navegação */}
-          <div style={{ display: 'flex', gap: '8px', marginTop: '15px', marginBottom: '0', borderBottom: '2px solid #cbd5e0' }}>
-            <button
-              type="button"
-              onClick={() => setActiveCertTab('participante')}
-              style={{
-                padding: '10px 18px',
-                border: 'none',
-                borderBottom: activeCertTab === 'participante' ? '3px solid #2b6cb0' : '3px solid transparent',
-                backgroundColor: activeCertTab === 'participante' ? '#ebf8ff' : '#f7fafc',
-                color: activeCertTab === 'participante' ? '#2b6cb0' : '#4a5568',
-                fontWeight: activeCertTab === 'participante' ? 'bold' : '500',
-                cursor: 'pointer',
-                borderRadius: '6px 6px 0 0',
-                transition: 'all 0.2s ease',
-                fontSize: '0.95rem'
-              }}
-            >
-              🎓 Participantes
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveCertTab('monitor')}
-              style={{
-                padding: '10px 18px',
-                border: 'none',
-                borderBottom: activeCertTab === 'monitor' ? '3px solid #2b6cb0' : '3px solid transparent',
-                backgroundColor: activeCertTab === 'monitor' ? '#ebf8ff' : '#f7fafc',
-                color: activeCertTab === 'monitor' ? '#2b6cb0' : '#4a5568',
-                fontWeight: activeCertTab === 'monitor' ? 'bold' : '500',
-                cursor: 'pointer',
-                borderRadius: '6px 6px 0 0',
-                transition: 'all 0.2s ease',
-                fontSize: '0.95rem'
-              }}
-            >
-              🤝 Monitores
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveCertTab('ministrante')}
-              style={{
-                padding: '10px 18px',
-                border: 'none',
-                borderBottom: activeCertTab === 'ministrante' ? '3px solid #2b6cb0' : '3px solid transparent',
-                backgroundColor: activeCertTab === 'ministrante' ? '#ebf8ff' : '#f7fafc',
-                color: activeCertTab === 'ministrante' ? '#2b6cb0' : '#4a5568',
-                fontWeight: activeCertTab === 'ministrante' ? 'bold' : '500',
-                cursor: 'pointer',
-                borderRadius: '6px 6px 0 0',
-                transition: 'all 0.2s ease',
-                fontSize: '0.95rem'
-              }}
-            >
-              🎤 Ministrantes
-            </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '15px', marginBottom: '0', borderBottom: '2px solid #cbd5e0' }}>
+            {[
+              { key: 'participante' as const, label: '🎓 Participantes' },
+              { key: 'monitor' as const, label: '🤝 Monitores' },
+              { key: 'ministrante' as const, label: '🎤 Ministrantes' },
+              { key: 'organizador' as const, label: '📋 Organizadores' },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveCertTab(tab.key)}
+                style={{
+                  padding: '10px 18px',
+                  border: 'none',
+                  borderBottom: activeCertTab === tab.key ? '3px solid #2b6cb0' : '3px solid transparent',
+                  backgroundColor: activeCertTab === tab.key ? '#ebf8ff' : '#f7fafc',
+                  color: activeCertTab === tab.key ? '#2b6cb0' : '#4a5568',
+                  fontWeight: activeCertTab === tab.key ? 'bold' : '500',
+                  cursor: 'pointer',
+                  borderRadius: '6px 6px 0 0',
+                  transition: 'all 0.2s ease',
+                  fontSize: '0.95rem'
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
           {/* Conteúdo da Aba: Participantes */}
@@ -687,6 +686,17 @@ const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
             </div>
             <small style={{ color: '#718096', marginTop: '6px', display: 'block' }}>
               Se em branco, será usado o texto padrão: <em>&quot;Certificamos que &#123;nome&#125;, CPF &#123;cpf&#125;, atuou como MINISTRANTE no evento...&quot;</em>
+            </small>
+          </div>
+
+          {/* Conteúdo da Aba: Organizadores */}
+          <div style={{ display: activeCertTab === 'organizador' ? 'block' : 'none', marginTop: '10px' }}>
+            <div className="tiptap-container">
+              <MenuBar editor={certEditorOrganizador} />
+              <EditorContent editor={certEditorOrganizador} />
+            </div>
+            <small style={{ color: '#718096', marginTop: '6px', display: 'block' }}>
+              Se em branco, será usado o texto padrão de ORGANIZADOR(A).
             </small>
           </div>
         </div>

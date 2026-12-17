@@ -18,7 +18,7 @@ import { db } from "@/lib/firebase";
 import { auth } from "@/lib/firebaseAuth";
 import { onAuthStateChanged } from "firebase/auth";
 import { parseTimestamp, formatarNome } from "@/lib/utils";
-import { gerarPdfCertificado } from "@/lib/generateCertificate";
+import { gerarPdfCertificado, PapelCertificado } from "@/lib/generateCertificate";
 import { debugLog } from "@/lib/logger";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -27,6 +27,7 @@ import {
   faPenToSquare,
   faTrash,
   faUserShield, 
+  faUserTie,
   faCertificate,
   faMicrophone,
 } from "@fortawesome/free-solid-svg-icons";
@@ -92,6 +93,7 @@ export default function AdminEventoPage() {
     outraInstituicao: "",
     isMonitor: false,
     isMinistrante: false,
+    isOrganizador: false,
   });
 
   const nomeAdminInputRef = useRef<HTMLInputElement>(null);
@@ -112,6 +114,7 @@ export default function AdminEventoPage() {
   }, [novoForm.institution, mostrarFormNovaInscricao]);
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [certPickerId, setCertPickerId] = useState<string | null>(null);
   const [form, setForm] = useState<Partial<ParticipanteData>>({
     cpf: "",
     nome: "",
@@ -120,6 +123,7 @@ export default function AdminEventoPage() {
     institution: "",
     isMonitor: false, 
     isMinistrante: false,
+    isOrganizador: false,
   });
 
   const normalizeText = (text: string) => {
@@ -215,6 +219,7 @@ export default function AdminEventoPage() {
         dataInscricao: d.dataInscricao?.toDate?.() ?? null,
         isMonitor: d.isMonitor ?? false, 
         isMinistrante: d.isMinistrante ?? false,
+        isOrganizador: d.isOrganizador ?? false,
       };
     });
     setParticipantes(list);
@@ -236,6 +241,7 @@ export default function AdminEventoPage() {
   }
 
   function startEdicao(p: ParticipanteData) {
+    setCertPickerId(null);
     setEditingId(p.id);
     setForm({
       cpf: p.cpf,
@@ -245,6 +251,7 @@ export default function AdminEventoPage() {
       institution: p.institution || "",
       isMonitor: p.isMonitor ?? false, 
       isMinistrante: p.isMinistrante ?? false,
+      isOrganizador: p.isOrganizador ?? false,
     });
   }
 
@@ -264,6 +271,7 @@ export default function AdminEventoPage() {
         institution: form.institution ?? "",
         isMonitor: form.isMonitor ?? false,
         isMinistrante: form.isMinistrante ?? false,
+        isOrganizador: form.isOrganizador ?? false,
       };
       
       await updateDoc(doc(db, `eventos/${id}/inscricoes`, editingId), dadosAtualizados);
@@ -340,6 +348,9 @@ export default function AdminEventoPage() {
       if (novoForm.isMinistrante) {
         dadosSalvar.isMinistrante = true;
       }
+      if (novoForm.isOrganizador) {
+        dadosSalvar.isOrganizador = true;
+      }
       if (rawCpf.length === 11) {
         dadosSalvar.cpf = rawCpf;
       }
@@ -361,6 +372,7 @@ export default function AdminEventoPage() {
         dataInscricao: new Date(),
         isMonitor: novoForm.isMonitor,
         isMinistrante: novoForm.isMinistrante,
+        isOrganizador: novoForm.isOrganizador,
       };
 
       setParticipantes((prev) => [novoParticipante, ...prev]);
@@ -374,6 +386,7 @@ export default function AdminEventoPage() {
         outraInstituicao: "",
         isMonitor: false,
         isMinistrante: false,
+        isOrganizador: false,
       });
       setMostrarFormNovaInscricao(false);
     } catch (e) {
@@ -384,8 +397,14 @@ export default function AdminEventoPage() {
     }
   }
 
-  async function handleBaixarCertificadoAdmin(p: ParticipanteData) {
+  async function handleBaixarCertificadoAdmin(p: ParticipanteData, papel?: PapelCertificado) {
     if (!evento) return;
+    if (!papel && (p.isMonitor || p.isMinistrante || p.isOrganizador)) {
+      setEditingId(null);
+      setCertPickerId((prev) => (prev === p.id ? null : p.id));
+      return;
+    }
+
     try {
       const cpfExibicao = p.cpf && p.cpf.replace(/\D/g, "").length === 11 
         ? p.cpf.replace(/\D/g, "").replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4")
@@ -394,9 +413,9 @@ export default function AdminEventoPage() {
       await gerarPdfCertificado(evento, {
         nome: p.nome,
         cpf: cpfExibicao,
-        isMonitor: p.isMonitor,
-        isMinistrante: p.isMinistrante,
+        papel: papel ?? "participante",
       });
+      setCertPickerId(null);
     } catch (e) {
       console.error("Erro ao gerar certificado no admin:", e);
       alert("Erro ao gerar o PDF do certificado.");
@@ -736,7 +755,7 @@ export default function AdminEventoPage() {
               )}
             </div>
 
-            {/* Monitor & Ministrante checkboxes */}
+            {/* Monitor, Ministrante & Organizador checkboxes */}
             <div style={{ display: "flex", gap: "16px", marginTop: "4px", flexWrap: "wrap" }}>
               <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "0.9rem", fontWeight: "600" }}>
                 <input
@@ -756,6 +775,16 @@ export default function AdminEventoPage() {
                   onChange={(e) => setNovoForm(p => ({ ...p, isMinistrante: e.target.checked }))}
                 />
                 Cadastrar como Ministrante
+              </label>
+
+              <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "0.9rem", fontWeight: "600" }}>
+                <input
+                  id="adminIsOrganizador"
+                  type="checkbox"
+                  checked={novoForm.isOrganizador}
+                  onChange={(e) => setNovoForm(p => ({ ...p, isOrganizador: e.target.checked }))}
+                />
+                Cadastrar como Organizador(a)
               </label>
             </div>
 
@@ -1015,8 +1044,13 @@ export default function AdminEventoPage() {
                         <FontAwesomeIcon icon={faMicrophone} style={{ color: '#d69e2e', marginRight: '8px' }} />
                       </span>
                     )}
+                    {p.isOrganizador && (
+                      <span title="Organizador(a)">
+                        <FontAwesomeIcon icon={faUserTie} style={{ color: '#2f855a', marginRight: '8px' }} />
+                      </span>
+                    )}
                     {p.isMonitor && (
-                      <span title="Monitor/Organizador">
+                      <span title="Monitor">
                         <FontAwesomeIcon icon={faUserShield} style={{ color: '#2962ff', marginRight: '8px' }} />
                       </span>
                     )}
@@ -1050,6 +1084,63 @@ export default function AdminEventoPage() {
                     </button>
                   </td>
                 </tr>
+                {certPickerId === p.id && (
+                  <tr key={`cert-${p.id}`} className="edit-row">
+                    <td colSpan={6}>
+                      <div className="edit-form" style={{ gap: "10px" }}>
+                        <span>Escolha qual certificado baixar para <strong>{p.nome}</strong>:</span>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                          <button
+                            type="button"
+                            className="btnBaixarCertificadoAdmin"
+                            style={{ width: "auto", margin: 0, padding: "0.5rem 1rem" }}
+                            onClick={() => handleBaixarCertificadoAdmin(p, "participante")}
+                          >
+                            🎓 Participação
+                          </button>
+                          {p.isOrganizador && (
+                            <button
+                              type="button"
+                              className="btnBaixarCertificadoAdmin"
+                              style={{ width: "auto", margin: 0, padding: "0.5rem 1rem", backgroundColor: "#2f855a" }}
+                              onClick={() => handleBaixarCertificadoAdmin(p, "organizador")}
+                            >
+                              📋 Organizador(a)
+                            </button>
+                          )}
+                          {p.isMonitor && (
+                            <button
+                              type="button"
+                              className="btnBaixarCertificadoAdmin"
+                              style={{ width: "auto", margin: 0, padding: "0.5rem 1rem", backgroundColor: "#2962ff" }}
+                              onClick={() => handleBaixarCertificadoAdmin(p, "monitor")}
+                            >
+                              🤝 Monitor
+                            </button>
+                          )}
+                          {p.isMinistrante && (
+                            <button
+                              type="button"
+                              className="btnBaixarCertificadoAdmin"
+                              style={{ width: "auto", margin: 0, padding: "0.5rem 1rem", backgroundColor: "#b7791f" }}
+                              onClick={() => handleBaixarCertificadoAdmin(p, "ministrante")}
+                            >
+                              🎤 Ministrante
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="cancel-btn"
+                            style={{ width: "auto", padding: "0.5rem 1rem" }}
+                            onClick={() => setCertPickerId(null)}
+                          >
+                            Fechar
+                          </button>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                )}
                 {editingId === p.id && (
                   <tr key={`edit-${p.id}`} className="edit-row">
                     <td colSpan={6}>
@@ -1090,7 +1181,7 @@ export default function AdminEventoPage() {
                             onChange={onChangeForm}
                           />
                         </label>
-                        {/* checkbox monitores / ministrantes */}
+                        {/* checkbox monitores / ministrantes / organizadores */}
                         <label className="checkbox-label">
                           <input
                             type="checkbox"
@@ -1108,6 +1199,15 @@ export default function AdminEventoPage() {
                             onChange={onChangeForm}
                           />
                           Ministrante
+                        </label>
+                        <label className="checkbox-label">
+                          <input
+                            type="checkbox"
+                            name="isOrganizador"
+                            checked={form.isOrganizador ?? false}
+                            onChange={onChangeForm}
+                          />
+                          Organizador(a)
                         </label>
                         <div className="btns">
                           <button className="save-btn" onClick={salvarEdicao}>

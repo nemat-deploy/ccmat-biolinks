@@ -117,11 +117,12 @@ async function loadParticipantesComCertificado(eventoId: string) {
 
     const isMonitor = Boolean(d.isMonitor);
     const isMinistrante = Boolean(d.isMinistrante);
+    const isOrganizador = Boolean(d.isOrganizador);
 
-    // adicionar à lista somente se for Monitor, Ministrante ou se:
+    // adicionar à lista somente se for Monitor, Ministrante, Organizador ou se:
     // - Frequência mínima foi atingida
     // - Se o evento requer atividade final, então ela precisa ter sido enviada
-    if (isMonitor || isMinistrante || (atingiuFrequenciaMinima && (!requerAtividadeFinal || enviouAtividadeFinal))) {
+    if (isMonitor || isMinistrante || isOrganizador || (atingiuFrequenciaMinima && (!requerAtividadeFinal || enviouAtividadeFinal))) {
       const cpfReal = d.cpf ? d.cpf : (docSnap.id.length === 11 && /^\d+$/.test(docSnap.id) ? docSnap.id : "");
       list.push({
         id: docSnap.id,
@@ -136,6 +137,7 @@ async function loadParticipantesComCertificado(eventoId: string) {
         certificateIssued: d.certificateIssued || false,
         isMonitor,
         isMinistrante,
+        isOrganizador,
       });
     }
   });

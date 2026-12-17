@@ -125,6 +125,7 @@ export async function getEventos(): Promise<Evento[]> {
       certificateText: data.certificateText || '',
       certificateTextMonitor: data.certificateTextMonitor || '',
       certificateTextMinistrante: data.certificateTextMinistrante || '',
+      certificateTextOrganizador: data.certificateTextOrganizador || '',
       liberarCertificados: data.liberarCertificados === true,
     };
   });
@@ -161,6 +162,7 @@ export async function getEvento(id: string): Promise<Evento | null> {
     certificateText: data.certificateText || '',
     certificateTextMonitor: data.certificateTextMonitor || '',
     certificateTextMinistrante: data.certificateTextMinistrante || '',
+    certificateTextOrganizador: data.certificateTextOrganizador || '',
     liberarCertificados: data.liberarCertificados === true,
   };
 }
